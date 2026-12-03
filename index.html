@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Wevlo Studio — Mobile Web &amp; App Builder</title>
 
   <!-- Fonts -->
@@ -18,7 +18,6 @@
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="wevlo-studio-suite.css" />
 </head>
 <body class="app-bg text-main antialiased selection:bg-violet-500/20">
 
@@ -81,13 +80,6 @@
           <div id="headerLeft" class="flex items-center gap-3"></div>
 
           <div class="flex items-center gap-2 relative">
-            
-            <!-- Wevlo Studio Pro Master Launcher (Features 1-8) -->
-            <button onclick="openMegaStudioSuite()" class="btn-purple px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg border border-violet-400/30">
-              <i data-lucide="zap" class="w-4 h-4 fill-current"></i>
-              <span>Studio Pro</span>
-            </button>
-    
             <button onclick="toggleTheme()" title="Toggle Light/Dark Theme" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-soft text-xs font-bold hover:bg-violet-500/10 transition">
               <i id="themeIcon" data-lucide="sun" class="w-4 h-4 text-violet-600"></i>
               <span id="themeLabel" class="hidden sm:inline">Light</span>
@@ -239,6 +231,5 @@
 
   <!-- App Entry Script -->
   <script type="module" src="app.js"></script>
-  <script src="wevlo-studio-suite.js"></script>
 </body>
 </html>
