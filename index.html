@@ -18,6 +18,8 @@
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 </head>
 <body class="app-bg text-main antialiased selection:bg-violet-500/20">
 
@@ -80,6 +82,18 @@
           <div id="headerLeft" class="flex items-center gap-3"></div>
 
           <div class="flex items-center gap-2 relative">
+            
+            <!-- Wevlo Core Pro Toolbar -->
+            <button onclick="openTemplateSelectorModal()" class="px-2.5 py-1.5 rounded-xl border border-soft text-xs font-bold hover:bg-violet-500/10 transition">
+              📦 Templates
+            </button>
+            <button onclick="exportFullAndroidZip()" class="px-2.5 py-1.5 rounded-xl border border-soft text-xs font-bold hover:bg-violet-500/10 text-emerald-500 transition">
+              📥 Export ZIP
+            </button>
+            <button onclick="openCloudBuildTerminal()" class="btn-purple px-3 py-1.5 rounded-xl text-xs font-bold shadow-md">
+              ▶ Build APK
+            </button>
+        
             <button onclick="toggleTheme()" title="Toggle Light/Dark Theme" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-soft text-xs font-bold hover:bg-violet-500/10 transition">
               <i id="themeIcon" data-lucide="sun" class="w-4 h-4 text-violet-600"></i>
               <span id="themeLabel" class="hidden sm:inline">Light</span>
@@ -231,5 +245,6 @@
 
   <!-- App Entry Script -->
   <script type="module" src="app.js"></script>
+  <script src="wevlo-pro-engine.js"></script>
 </body>
 </html>
