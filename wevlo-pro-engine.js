@@ -1,11 +1,11 @@
 /**
- * Wevlo Studio Pro Engine
- * Full Engine for Keystore Persistence, VersionCode Auto-Increment,
- * Smart ZIP Deployment (Update vs Clean Wipe), and GitHub Actions Cloud Terminal.
+ * Wevlo Studio Pro Engine (Final Production Version)
+ * Handles Real Keystore Sync/Download/Import, Auto-VersionCode Bump,
+ * Safe Clean Wipe (Preserves Workflows & Keystore), and Cloud Build Terminal.
  */
 
 window.WevloEngine = {
-  version: "2.5.0",
+  version: "2.6.0",
   currentZipBlob: null,
   parsedFiles: {},
   activeRepo: null,
@@ -17,12 +17,13 @@ window.WevloEngine = {
     CURRENT_REPO: "wevlo_active_repo",
     KEYSTORE_SEED: "wevlo_release_keystore_seed",
     KEYSTORE_BASE64: "wevlo_keystore_binary_base64",
+    HAS_CUSTOM_KEYSTORE: "wevlo_has_custom_keystore",
     PROJECT_VERSION: "wevlo_project_version"
   }
 };
 
 /* ==========================================================
-   1. TOAST NOTIFICATION CONTROLLER
+   1. TOAST NOTIFICATION
    ========================================================== */
 window.showToast = function (message, isError = false) {
   const toast = document.getElementById("toast");
@@ -40,48 +41,71 @@ window.showToast = function (message, isError = false) {
 };
 
 /* ==========================================================
-   2. KEYSTORE BACKUP, RESTORE & AUTO-SAVE
+   2. REAL KEYSTORE DOWNLOAD & IMPORT
    ========================================================== */
-// Generate a deterministic default base64 keystore if user hasn't imported one
-function getOrGenerateDeterministicKeystore() {
-  let existing = localStorage.getItem(window.WevloEngine.KEYS.KEYSTORE_BASE64);
-  if (!existing) {
-    let seed = localStorage.getItem(window.WevloEngine.KEYS.KEYSTORE_SEED);
-    if (!seed) {
-      seed = "wevlo_key_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now();
-      localStorage.setItem(window.WevloEngine.KEYS.KEYSTORE_SEED, seed);
-    }
-    // Standard deterministic payload placeholder
-    existing = btoa(`WEVLO_KEYSTORE_SIGNATURE_PAYLOAD::${seed}::ALIAS=wevlokey::PASS=wevloStudioAppSecret2026`);
-    localStorage.setItem(window.WevloEngine.KEYS.KEYSTORE_BASE64, existing);
-  }
-  return existing;
-}
+window.downloadKeystoreFile = async function () {
+  const customBase64 = localStorage.getItem(window.WevloEngine.KEYS.KEYSTORE_BASE64);
+  const hasCustom = localStorage.getItem(window.WevloEngine.KEYS.HAS_CUSTOM_KEYSTORE) === "true";
+  const activeRepo = localStorage.getItem(window.WevloEngine.KEYS.CURRENT_REPO) || "wevlo-android-app";
+  const token = localStorage.getItem(window.WevloEngine.KEYS.GH_TOKEN);
+  const owner = localStorage.getItem(window.WevloEngine.KEYS.GH_USER);
 
-// ইউজার নিজের ফোনে/পিসিতে Keystore ফাইল ডাউনলোড করবে
-window.downloadKeystoreFile = function () {
-  const base64Keystore = getOrGenerateDeterministicKeystore();
-  const byteCharacters = atob(base64Keystore);
+  // ১. যদি ইউজার নিজে কাস্টম .jks ইমপোর্ট করে থাকেন, সরাসরি সেটি ডাউনলোড হবে
+  if (hasCustom && customBase64) {
+    triggerBinaryDownload(customBase64, `${activeRepo}-release-key.jks`);
+    showToast("✓ আপনার ইমপোর্ট করা Keystore (.jks) ডাউনলোড হয়েছে!");
+    return;
+  }
+
+  // ২. অন্যথায় GitHub-এ সেভ থাকা আসল .jks ফাইলটি নামিয়ে আনবে
+  if (!token || !owner) {
+    showToast("GitHub connected নেই! আগে Settings থেকে GitHub যুক্ত করুন।", true);
+    return;
+  }
+
+  showToast("Fetching real Keystore from GitHub...");
+  try {
+    const res = await fetch(`https://api.github.com/repos/${owner}/${activeRepo}/contents/keystore/wevlo_release.jks`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    if (!res.ok) {
+      showToast("GitHub-এ এখনো Keystore তৈরি হয়নি। অন্তত একবার 'Build APK' রান করুন।", true);
+      return;
+    }
+
+    const data = await res.json();
+    const cleanBase64 = (data.content || "").replace(/\n/g, "");
+    if (!cleanBase64) {
+      showToast("Keystore file is empty on GitHub.", true);
+      return;
+    }
+
+    triggerBinaryDownload(cleanBase64, `${activeRepo}-release-key.jks`);
+    showToast("✓ আসল Keystore (.jks) ডাউনলোড হয়েছে! এটি নিরাপদে সংরক্ষণ করুন।");
+  } catch (err) {
+    showToast("Keystore ডাউনলোড করতে সমস্যা হয়েছে: " + err.message, true);
+  }
+};
+
+function triggerBinaryDownload(base64Str, filename) {
+  const byteCharacters = atob(base64Str);
   const byteNumbers = new Array(byteCharacters.length);
   for (let i = 0; i < byteCharacters.length; i++) {
     byteNumbers[i] = byteCharacters.charCodeAt(i);
   }
-  const byteArray = new Uint8Array(byteNumbers);
-  const blob = new Blob([byteArray], { type: "application/octet-stream" });
+  const blob = new Blob([new Uint8Array(byteNumbers)], { type: "application/octet-stream" });
 
-  const activeRepo = localStorage.getItem(window.WevloEngine.KEYS.CURRENT_REPO) || "wevlo-app";
   if (typeof saveAs === "function") {
-    saveAs(blob, `${activeRepo}-release-key.jks`);
+    saveAs(blob, filename);
   } else {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${activeRepo}-release-key.jks`;
+    a.download = filename;
     a.click();
   }
-  showToast("✓ Keystore (.jks) ডাউনলোড হয়েছে! এটি নিরাপদে সংরক্ষণ করুন।");
-};
+}
 
-// ইউজারের আগের Keystore আপলোড নেওয়া
 window.triggerKeystoreImport = function () {
   const input = document.getElementById("keystoreFileInput");
   if (input) {
@@ -96,20 +120,18 @@ window.handleKeystoreFileSelected = function (event) {
 
   const reader = new FileReader();
   reader.onload = function (e) {
-    const arrayBuffer = e.target.result;
+    const bytes = new Uint8Array(e.target.result);
     let binary = "";
-    const bytes = new Uint8Array(arrayBuffer);
     for (let i = 0; i < bytes.byteLength; i++) {
       binary += String.fromCharCode(bytes[i]);
     }
     const base64String = btoa(binary);
 
     localStorage.setItem(window.WevloEngine.KEYS.KEYSTORE_BASE64, base64String);
-    showToast("✓ Keystore সফলভাবে ইমপোর্ট হয়েছে! GitHub-এ এটি লক থাকবে।");
+    localStorage.setItem(window.WevloEngine.KEYS.HAS_CUSTOM_KEYSTORE, "true");
+    showToast("✓ আপনার Keystore (.jks) ইমপোর্ট হয়েছে! পরবর্তী আপডেটে এটি GitHub-এ সেভ হয়ে যাবে।");
 
-    if (window.navigate) {
-      window.navigate(window.location.hash);
-    }
+    if (window.navigate) window.navigate(window.location.hash);
   };
   reader.readAsArrayBuffer(file);
 };
@@ -144,7 +166,7 @@ window.handleSmartZipSelected = async function (event) {
 
     for (const [relativePath, zipEntry] of Object.entries(contents.files)) {
       if (!zipEntry.dir) {
-        const isBinary = /\.(png|jpe?g|gif|webp|ico|keystore|jks|so|jar|aar|ttf|woff2?)$/i.test(relativePath);
+        const isBinary = /\.(png|jpe?g|gif|webp|ico|keystore|jks|so|jar|aar|ttf|woff2?|mp3|mp4|pdf)$/i.test(relativePath);
         if (isBinary) {
           const base64 = await zipEntry.async("base64");
           window.WevloEngine.parsedFiles[relativePath] = { content: base64, encoding: "base64" };
@@ -186,7 +208,7 @@ window.closeZipActionModal = function () {
 };
 
 /* ==========================================================
-   4. DEPLOY STRATEGIES: UPDATE APP VS CLEAN WIPE
+   4. DEPLOY STRATEGIES: UPDATE APP VS SAFE CLEAN WIPE
    ========================================================== */
 window.executeZipAction = async function (strategy) {
   closeZipActionModal();
@@ -201,49 +223,39 @@ window.executeZipAction = async function (strategy) {
     return;
   }
 
-  showToast(strategy === "update" ? "Updating app & preserving Keystore..." : "Cleaning repository & uploading fresh ZIP...");
+  showToast(strategy === "update" ? "Updating app & incrementing Version..." : "Cleaning old files (preserving Keystore & Workflows)...");
 
   try {
     let currentVersion = getStoredVersion();
 
-    // 1. ভার্সন কোড বৃদ্ধি (যাতে অ্যান্ড্রয়েড আগের অ্যাপ ডিলিট না করে আপডেট গ্রহণ করে)
     if (strategy === "update") {
       currentVersion.versionCode += 1;
-      const parts = currentVersion.versionName.split(".");
+      const parts = (currentVersion.versionName || "1.0.0").split(".");
       if (parts.length >= 3) {
         parts[2] = parseInt(parts[2], 10) + 1;
         currentVersion.versionName = parts.join(".");
       } else {
         currentVersion.versionName = `1.0.${currentVersion.versionCode}`;
       }
-      saveStoredVersion(currentVersion);
     }
 
-    // 2. version.json তৈরি ও ইনজেক্ট
+    currentVersion.apkUrl = `https://github.com/${owner}/${repo}/releases/latest/download/app-release.apk`;
+    saveStoredVersion(currentVersion);
+
+    // version.json যোগ করা
     window.WevloEngine.parsedFiles["version.json"] = {
       content: JSON.stringify(currentVersion, null, 2),
       encoding: "utf-8"
     };
 
-    // 3. নিশ্চিত করা হচ্ছে Keystore গিটহাবে পার্মানেন্টলি সেভ থাকবে
-    const keystoreData = getOrGenerateDeterministicKeystore();
-    window.WevloEngine.parsedFiles["keystore/wevlo_release.jks"] = {
-      content: keystoreData,
-      encoding: "base64"
-    };
-    window.WevloEngine.parsedFiles["keystore/keystore_info.json"] = {
-      content: JSON.stringify({
-        alias: "wevlokey",
-        storePass: "wevloStudioAppSecret2026",
-        keyPass: "wevloStudioAppSecret2026",
-        syncedAt: new Date().toISOString()
-      }, null, 2),
-      encoding: "utf-8"
-    };
-
-    // 4. Clean Wipe অথবা Update Commit এক্সিকিউট
-    if (strategy === "clean") {
-      await cleanWipeRemoteFiles(token, owner, repo);
+    // ইউজার যদি কাস্টম .jks ইমপোর্ট করে থাকেন তবে সেটি পুশ করা হবে
+    const hasCustom = localStorage.getItem(window.WevloEngine.KEYS.HAS_CUSTOM_KEYSTORE) === "true";
+    const customBase64 = localStorage.getItem(window.WevloEngine.KEYS.KEYSTORE_BASE64);
+    if (hasCustom && customBase64) {
+      window.WevloEngine.parsedFiles["keystore/wevlo_release.jks"] = {
+        content: customBase64,
+        encoding: "base64"
+      };
     }
 
     await pushFilesToGitHub(token, owner, repo, window.WevloEngine.parsedFiles, strategy);
@@ -252,7 +264,7 @@ window.executeZipAction = async function (strategy) {
 
     setTimeout(() => {
       openCloudBuildTerminal();
-    }, 1200);
+    }, 1000);
 
   } catch (err) {
     console.error("Deployment Error:", err);
@@ -276,57 +288,8 @@ function saveStoredVersion(ver) {
 }
 
 /* ==========================================================
-   6. GITHUB REST API ENGINE (WIPE & COMMIT)
+   6. GITHUB ATOMIC PUSH (SAFE CLEAN WIPE & UPDATE)
    ========================================================== */
-async function cleanWipeRemoteFiles(token, owner, repo) {
-  const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!repoRes.ok) return;
-  const repoData = await repoRes.json();
-  const defaultBranch = repoData.default_branch || "main";
-
-  const refRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/ref/heads/${defaultBranch}`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!refRes.ok) return;
-  const refData = await refRes.json();
-  const latestCommitSha = refData.object.sha;
-
-  const emptyTreeRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ tree: [] })
-  });
-  const emptyTreeData = await emptyTreeRes.json();
-
-  const cleanCommitRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/commits`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      message: "🧹 Clean wipe repository for fresh project import [skip ci]",
-      tree: emptyTreeData.sha,
-      parents: [latestCommitSha]
-    })
-  });
-  const cleanCommit = await cleanCommitRes.json();
-
-  await fetch(`https://api.github.com/repos/${owner}/${repo}/git/refs/heads/${defaultBranch}`, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ sha: cleanCommit.sha, force: true })
-  });
-}
-
 async function pushFilesToGitHub(token, owner, repo, filesMap, strategy) {
   const repoInfo = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
     headers: { Authorization: `Bearer ${token}` }
@@ -343,7 +306,11 @@ async function pushFilesToGitHub(token, owner, repo, filesMap, strategy) {
   }).then(r => r.json());
 
   const treeEntries = [];
+  const uploadedPaths = new Set();
+
+  // ১. নতুন ফাইলগুলো Blob হিসেবে আপলোড
   for (const [filePath, fileObj] of Object.entries(filesMap)) {
+    const cleanPath = filePath.replace(/^\/+/, "");
     const blobRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/blobs`, {
       method: "POST",
       headers: {
@@ -358,15 +325,43 @@ async function pushFilesToGitHub(token, owner, repo, filesMap, strategy) {
 
     if (blobRes.sha) {
       treeEntries.push({
-        path: filePath,
+        path: cleanPath,
         mode: "100644",
         type: "blob",
         sha: blobRes.sha
       });
+      uploadedPaths.add(cleanPath);
     }
   }
 
-  const baseTree = strategy === "update" ? parentCommit.tree.sha : undefined;
+  // ২. যদি "Clean Wipe" হয়, তবে পুরোনো সব ফাইল বাদ দিয়ে শুধু .github/ এবং keystore/ রক্ষা করা হবে
+  let baseTreeSha = parentCommit.tree.sha;
+  if (strategy === "clean") {
+    baseTreeSha = undefined; // base_tree না দিলে পুরোনো সব অপ্রয়োজনীয় ফাইল একসাথে ডিলিট হয়ে যাবে!
+    const existingTreeRes = await fetch(
+      `https://api.github.com/repos/${owner}/${repo}/git/trees/${parentCommit.tree.sha}?recursive=1`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    ).then(r => r.json());
+
+    if (existingTreeRes && Array.isArray(existingTreeRes.tree)) {
+      for (const item of existingTreeRes.tree) {
+        if (
+          item.type === "blob" &&
+          !uploadedPaths.has(item.path) &&
+          (item.path.startsWith(".github/") || item.path.startsWith("keystore/"))
+        ) {
+          treeEntries.push({
+            path: item.path,
+            mode: item.mode || "100644",
+            type: "blob",
+            sha: item.sha
+          });
+        }
+      }
+    }
+  }
+
+  // ৩. নতুন Tree এবং Commit তৈরি
   const newTreeRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees`, {
     method: "POST",
     headers: {
@@ -374,14 +369,14 @@ async function pushFilesToGitHub(token, owner, repo, filesMap, strategy) {
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      base_tree: baseTree,
+      base_tree: baseTreeSha,
       tree: treeEntries
     })
   }).then(r => r.json());
 
   const commitMsg = strategy === "update"
-    ? `⚡ In-Place App Update (v${getStoredVersion().versionName} [${getStoredVersion().versionCode}])`
-    : `🚀 Fresh Project Deployment with Locked Keystore (Wevlo Studio)`;
+    ? `⚡ In-Place App Update (v${getStoredVersion().versionName} [#${getStoredVersion().versionCode}])`
+    : `🧹 Clean Fresh Push (Workflow & Keystore Preserved)`;
 
   const newCommit = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/commits`, {
     method: "POST",
@@ -407,7 +402,7 @@ async function pushFilesToGitHub(token, owner, repo, filesMap, strategy) {
 }
 
 /* ==========================================================
-   7. CLOUD TERMINAL & GITHUB ACTIONS RUNNER
+   7. CLOUD TERMINAL & WORKFLOW RUNNER
    ========================================================== */
 window.openCloudBuildTerminal = function () {
   let modal = document.getElementById("cloudTerminalModal");
@@ -427,7 +422,7 @@ window.openCloudBuildTerminal = function () {
         </div>
         <div id="terminalLogWindow" class="terminal-scroll font-mono p-3 bg-black/40 rounded-xl space-y-1">
           <div class="text-slate-400">[Wevlo Engine] Cloud Build Terminal ready.</div>
-          <div class="text-emerald-400">[Keystore] Digital signature is synced and locked in GitHub repository.</div>
+          <div class="text-emerald-400">[Keystore] Real signing certificate preserved on GitHub.</div>
         </div>
         <div class="flex items-center justify-between pt-2 border-t border-slate-800">
           <span id="terminalStatus" class="text-xs text-slate-400">Ready to build APK</span>
@@ -481,17 +476,22 @@ window.triggerGitHubWorkflowAction = async function () {
   if (statusLabel) statusLabel.innerText = "Triggering workflow...";
 
   try {
+    const repoInfo = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    }).then(r => r.json());
+    const defaultBranch = repoInfo.default_branch || "main";
+
     const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows/build-apk.yml/dispatches`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/vnd.github+json"
       },
-      body: JSON.stringify({ ref: "main" })
+      body: JSON.stringify({ ref: defaultBranch })
     });
 
     if (res.status === 204 || res.ok) {
-      appendTerminalLog("✓ Workflow dispatched! Compiling APK with fixed Keystore...", "text-emerald-400");
+      appendTerminalLog("✓ Workflow dispatched! Compiling APK with persistent Keystore...", "text-emerald-400");
       if (statusLabel) statusLabel.innerText = "Building on GitHub Actions...";
       pollWorkflowRuns(token, owner, repo);
     } else {
@@ -507,9 +507,9 @@ async function pollWorkflowRuns(token, owner, repo) {
   let count = 0;
   const interval = setInterval(async () => {
     count++;
-    if (count > 30) {
+    if (count > 35) {
       clearInterval(interval);
-      appendTerminalLog("Build is continuing in GitHub background. Check Actions tab.", "text-yellow-400");
+      appendTerminalLog("Build is still running on GitHub. Check Actions tab.", "text-yellow-400");
       return;
     }
 
@@ -524,13 +524,13 @@ async function pollWorkflowRuns(token, owner, repo) {
         if (latestRun.status === "completed") {
           clearInterval(interval);
           if (latestRun.conclusion === "success") {
-            appendTerminalLog("🎉 APK Build Successful! Ready to install & update without deleting previous app.", "text-emerald-400");
-            appendTerminalLog(`Release Artifacts Link: ${latestRun.html_url}`, "text-violet-300");
+            appendTerminalLog("🎉 APK Build Successful! Seamless in-place update ready.", "text-emerald-400");
+            appendTerminalLog(`Direct APK Download: https://github.com/${owner}/${repo}/releases/latest/download/app-release.apk`, "text-violet-300");
           } else {
             appendTerminalLog(`Build failed: ${latestRun.conclusion}`, "text-rose-400");
           }
         } else {
-          appendTerminalLog(`Build in progress... (${latestRun.status})`, "text-slate-400");
+          appendTerminalLog(`Building on cloud... (${latestRun.status})`, "text-slate-400");
         }
       }
     } catch (e) {}
@@ -541,14 +541,16 @@ async function pollWorkflowRuns(token, owner, repo) {
    8. EXPORT STANDALONE ZIP & TEMPLATES
    ========================================================== */
 window.exportFullAndroidZip = async function () {
-  showToast("Packaging complete project with Keystore...");
+  showToast("Packaging complete project ZIP...");
   try {
     const zip = new JSZip();
     const ver = getStoredVersion();
-    const keystore = getOrGenerateDeterministicKeystore();
 
     zip.file("version.json", JSON.stringify(ver, null, 2));
-    zip.file("keystore/wevlo_release.jks", keystore, { base64: true });
+    const customBase64 = localStorage.getItem(window.WevloEngine.KEYS.KEYSTORE_BASE64);
+    if (customBase64 && localStorage.getItem(window.WevloEngine.KEYS.HAS_CUSTOM_KEYSTORE) === "true") {
+      zip.file("keystore/wevlo_release.jks", customBase64, { base64: true });
+    }
     zip.file("www/index.html", `<!DOCTYPE html><html><head><title>${ver.appName || "Wevlo"}</title></head><body><h1>${ver.appName || "Wevlo"}</h1><p>Version: ${ver.versionName}</p></body></html>`);
 
     const blob = await zip.generateAsync({ type: "blob" });
