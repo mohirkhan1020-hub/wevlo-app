@@ -7,7 +7,7 @@
 
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.gstatic.com" />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS -->
@@ -65,7 +65,7 @@
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600">READY</span>
           </div>
           <p class="text-[11px] text-muted leading-snug">
-            Java, Kotlin, Flutter, Capacitor &amp; Python — all unlocked.
+            Seamless Updates, Fixed Keystore &amp; Auto-Version bump enabled.
           </p>
           <button onclick="navigate('#/github-build'); toggleDrawer(false)" class="w-full btn-purple py-2 rounded-xl text-xs font-bold">
             Open GitHub IDE →
@@ -82,16 +82,24 @@
           <div id="headerLeft" class="flex items-center gap-3"></div>
 
           <div class="flex items-center gap-2 relative">
-            
             <!-- Wevlo Core Pro Toolbar -->
+            <button onclick="triggerSmartZipUpload()" class="px-2.5 py-1.5 rounded-xl border border-soft text-xs font-bold hover:bg-violet-500/10 text-violet-600 transition flex items-center gap-1.5" title="Import ZIP with Update/Clean prompt">
+              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Import ZIP</span>
+            </button>
+            <input type="file" id="smartZipInput" accept=".zip" class="hidden" onchange="handleSmartZipSelected(event)" />
+
             <button onclick="openTemplateSelectorModal()" class="px-2.5 py-1.5 rounded-xl border border-soft text-xs font-bold hover:bg-violet-500/10 transition">
               📦 Templates
             </button>
+            
             <button onclick="exportFullAndroidZip()" class="px-2.5 py-1.5 rounded-xl border border-soft text-xs font-bold hover:bg-violet-500/10 text-emerald-500 transition">
               📥 Export ZIP
             </button>
-            <button onclick="openCloudBuildTerminal()" class="btn-purple px-3 py-1.5 rounded-xl text-xs font-bold shadow-md">
-              ▶ Build APK
+
+            <button onclick="openCloudBuildTerminal()" class="btn-purple px-3 py-1.5 rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5">
+              <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+              <span>Build APK</span>
             </button>
         
             <button onclick="toggleTheme()" title="Toggle Light/Dark Theme" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-soft text-xs font-bold hover:bg-violet-500/10 transition">
@@ -199,6 +207,66 @@
       <button onclick="confirmCreateProject()" class="w-full btn-purple py-3.5 rounded-full font-bold text-sm">
         Create project
       </button>
+    </div>
+  </div>
+
+  <!-- Smart ZIP Strategy Modal (Update App vs Clean Repo Overwrite) -->
+  <div id="zipActionModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="surface-card w-full max-w-md rounded-[28px] p-6 space-y-4 shadow-2xl animate-slide-up">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-xl icon-box-purple flex items-center justify-center">
+            <i data-lucide="file-archive" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <h3 class="text-base font-extrabold leading-tight">Import &amp; Deploy Options</h3>
+            <p id="zipTargetRepoLabel" class="text-[11px] text-muted">Repository: detecting...</p>
+          </div>
+        </div>
+        <button onclick="closeZipActionModal()" class="p-1.5 rounded-full hover:bg-violet-500/10 text-muted">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-muted leading-relaxed">
+        আপনি কি আগের অ্যাপের সাথে মিল রেখে নতুন আপডেট ভার্সন বিল্ড করতে চান? নিচের উপযুক্ত অপশনটি বেছে নিন:
+      </p>
+
+      <div class="space-y-3">
+        <!-- Option 1: Incremental Update (Keeps Signature & Increments VersionCode) -->
+        <button type="button" onclick="executeZipAction('update')" class="w-full text-left p-3.5 rounded-2xl border border-violet-500/40 bg-violet-500/5 hover:border-violet-600 transition flex items-start gap-3">
+          <span class="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-600 flex items-center justify-center shrink-0 mt-0.5">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </span>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-main">Update Existing App</span>
+              <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 uppercase">Recommended</span>
+            </div>
+            <p class="text-[11px] text-muted mt-0.5">আগের Keystore ও প্যাকেজ ঠিক রেখে ফাইল আপডেট হবে। <strong>ব্যবহারকারীর ফোন থেকে অ্যাপ ডিলিট করা লাগবে না</strong>, সরাসরি আপডেট হবে।</p>
+          </div>
+        </button>
+
+        <!-- Option 2: Clean Wipe GitHub Files -->
+        <button type="button" onclick="executeZipAction('clean')" class="w-full text-left p-3.5 rounded-2xl border border-rose-500/30 bg-rose-500/5 hover:border-rose-500 transition flex items-start gap-3">
+          <span class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </span>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-rose-600">Clean Repo &amp; Fresh Push</span>
+              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 uppercase">Wipe Old Files</span>
+            </div>
+            <p class="text-[11px] text-muted mt-0.5">GitHub-এর আগের সব ফাইল সম্পূর্ণ ডিলিট করে নতুন জিপ ফাইলের কোড ফ্রেশ হিসেবে পুশ করা হবে।</p>
+          </div>
+        </button>
+      </div>
+
+      <div class="pt-2 flex justify-end gap-2">
+        <button onclick="closeZipActionModal()" class="px-4 py-2 rounded-full border border-soft text-xs font-bold text-muted hover:text-main">
+          Cancel
+        </button>
+      </div>
     </div>
   </div>
 
